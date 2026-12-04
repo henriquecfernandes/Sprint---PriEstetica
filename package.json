@@ -1,0 +1,15 @@
+{
+  "name": "pri-estetica-saude",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "db:setup": "node setup-mysql.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mysql2": "^3.12.0"
+  }
+}
