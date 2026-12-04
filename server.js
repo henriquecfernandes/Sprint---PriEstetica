@@ -20,6 +20,7 @@ const publicFiles = new Set([
 ]);
 
 app.use(express.json({ limit: "16kb" }));
+app.use("/assets", express.static(path.join(__dirname, "assets"), { dotfiles: "deny", index: false }));
 
 function asyncRoute(handler) {
   return (request, response, next) => {
