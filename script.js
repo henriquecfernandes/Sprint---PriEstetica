@@ -212,7 +212,9 @@ if (calendarDays && monthLabel && bookingForm) {
     timeSlots.append(helper);
 
     try {
-      const response = await fetch(`/api/availability?date=${encodeURIComponent(dateKey)}`);
+      const availabilityParams = new URLSearchParams({ date: dateKey });
+      if (bookingService.value) availabilityParams.set("service", bookingService.value);
+      const response = await fetch(`/api/availability?${availabilityParams}`);
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Não foi possível carregar os horários.");
       if (requestId !== availabilityRequest) return;
@@ -261,6 +263,11 @@ if (calendarDays && monthLabel && bookingForm) {
     if (document.querySelector("#nextMonth").disabled) return;
     visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1);
     renderCalendar();
+  });
+
+  bookingService.addEventListener("change", () => {
+    selectedTime = "";
+    if (selectedDate) renderTimes();
   });
 
   bookingForm.addEventListener("submit", async (event) => {

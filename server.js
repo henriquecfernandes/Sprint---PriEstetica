@@ -88,7 +88,7 @@ app.get("/api/health", asyncRoute(async (_request, response) => {
 }));
 
 app.get("/api/availability", asyncRoute(async (request, response) => {
-  const { date } = request.query;
+  const { date, service } = request.query;
   if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return response.status(400).json({ error: "Informe uma data válida." });
   }
@@ -100,16 +100,43 @@ app.get("/api/availability", asyncRoute(async (request, response) => {
   const weekday = parsedDate.getUTCDay();
   if (weekday === 0) return response.json({ slots: [] });
 
+  const openingMinute = weekday === 6 ? 16 * 60 : 18 * 60;
+  const closingMinute = weekday === 6 ? 20 * 60 : 22 * 60;
+  let durationMinutes = 90;
+  if (typeof service === "string" && service) {
+    const [selectedServices] = await database.execute(
+      "SELECT duration_min FROM SERVICE WHERE name = ? AND is_active = 1 AND is_bookable = 1 LIMIT 1",
+      [service]
+    );
+    if (!selectedServices[0]) return response.status(400).json({ error: "O serviço selecionado não está disponível." });
+    durationMinutes = Number(selectedServices[0].duration_min || 90);
+  }
+
   const [rules] = await database.execute(
     "SELECT TIME_FORMAT(slot_time, '%H:%i') AS time FROM SCHEDULE_RULE WHERE weekday = ? AND is_active = 1 AND TIMESTAMP(CONCAT(?, ' ', slot_time)) > CURRENT_TIMESTAMP ORDER BY slot_time",
     [weekday, date]
   );
   const [booked] = await database.execute(
-    "SELECT TIME_FORMAT(starts_at, '%H:%i') AS time FROM BOOKING_REQUEST WHERE starts_at >= CONCAT(?, ' 00:00:00') AND starts_at < DATE_ADD(CONCAT(?, ' 00:00:00'), INTERVAL 1 DAY) AND status IN ('solicitado', 'confirmado')",
+    "SELECT TIME_FORMAT(br.starts_at, '%H:%i') AS time, COALESCE(s.duration_min, 90) AS durationMinutes FROM BOOKING_REQUEST br JOIN SERVICE s ON s.service_id = br.service_id WHERE br.starts_at >= CONCAT(?, ' 00:00:00') AND br.starts_at < DATE_ADD(CONCAT(?, ' 00:00:00'), INTERVAL 1 DAY) AND br.status IN ('solicitado', 'confirmado')",
     [date, date]
   );
-  const bookedTimes = new Set(booked.map((slot) => slot.time));
-  response.json({ slots: rules.map((slot) => ({ time: slot.time, booked: bookedTimes.has(slot.time) })) });
+  const toMinutes = (time) => {
+    const [hours, minutes] = time.split(":").map(Number);
+    return hours * 60 + minutes;
+  };
+  const slots = rules
+    .map((slot) => {
+      const startMinute = toMinutes(slot.time);
+      const endMinute = startMinute + durationMinutes;
+      const overlapsBooking = booked.some((booking) => {
+        const bookedStart = toMinutes(booking.time);
+        return startMinute < bookedStart + Number(booking.durationMinutes) && endMinute > bookedStart;
+      });
+      return { time: slot.time, booked: overlapsBooking, withinHours: startMinute >= openingMinute && endMinute <= closingMinute };
+    })
+    .filter((slot) => slot.withinHours)
+    .map(({ time, booked: isBooked }) => ({ time, booked: isBooked }));
+  response.json({ slots });
 }));
 
 app.post("/api/auth/register", asyncRoute(async (request, response) => {
@@ -218,15 +245,34 @@ app.post("/api/bookings", asyncRoute(async (request, response) => {
   const connection = await database.getConnection();
   try {
     await connection.beginTransaction();
+    const weekday = parsedDate.getUTCDay();
+    const [scheduleLocks] = await connection.execute(
+      "SELECT schedule_rule_id FROM SCHEDULE_RULE WHERE weekday = ? ORDER BY schedule_rule_id FOR UPDATE",
+      [weekday]
+    );
+    if (scheduleLocks.length === 0) {
+      await connection.rollback();
+      return response.status(400).json({ error: "Não há horários configurados para esse dia." });
+    }
+
     const [services] = await connection.execute(
-      "SELECT service_id FROM SERVICE WHERE name = ? AND is_active = 1 AND is_bookable = 1 LIMIT 1", [service]
+      "SELECT service_id, duration_min FROM SERVICE WHERE name = ? AND is_active = 1 AND is_bookable = 1 LIMIT 1", [service]
     );
     if (!services[0]) {
       await connection.rollback();
       return response.status(400).json({ error: "O serviço selecionado não está disponível." });
     }
 
-    const weekday = parsedDate.getUTCDay();
+    const durationMinutes = Number(services[0].duration_min || 90);
+    const openingMinute = weekday === 6 ? 16 * 60 : 18 * 60;
+    const closingMinute = weekday === 6 ? 20 * 60 : 22 * 60;
+    const [hour, minute] = time.split(":").map(Number);
+    const startMinute = hour * 60 + minute;
+    if (weekday === 0 || startMinute < openingMinute || startMinute + durationMinutes > closingMinute) {
+      await connection.rollback();
+      return response.status(400).json({ error: "Esse procedimento não cabe no horário de atendimento." });
+    }
+
     const [slots] = await connection.execute(
       "SELECT 1 FROM SCHEDULE_RULE WHERE weekday = ? AND slot_time = ? AND is_active = 1 AND TIMESTAMP(CONCAT(?, ' ', slot_time)) > CURRENT_TIMESTAMP LIMIT 1",
       [weekday, time, date]
@@ -234,6 +280,22 @@ app.post("/api/bookings", asyncRoute(async (request, response) => {
     if (!slots[0]) {
       await connection.rollback();
       return response.status(400).json({ error: "Esse horário não está disponível na agenda." });
+    }
+
+    const startsAt = `${date} ${time}:00`;
+    const [booked] = await connection.execute(
+      "SELECT TIME_FORMAT(br.starts_at, '%H:%i') AS time, COALESCE(booked_service.duration_min, 90) AS durationMinutes FROM BOOKING_REQUEST br JOIN SERVICE booked_service ON booked_service.service_id = br.service_id WHERE br.starts_at >= CONCAT(?, ' 00:00:00') AND br.starts_at < DATE_ADD(CONCAT(?, ' 00:00:00'), INTERVAL 1 DAY) AND br.status IN ('solicitado', 'confirmado')",
+      [date, date]
+    );
+    const hasConflict = booked.some((booking) => {
+      const [bookedHour, bookedMinute] = booking.time.split(":").map(Number);
+      const bookedStart = bookedHour * 60 + bookedMinute;
+      return startMinute < bookedStart + Number(booking.durationMinutes) &&
+        startMinute + durationMinutes > bookedStart;
+    });
+    if (hasConflict) {
+      await connection.rollback();
+      return response.status(409).json({ error: "Esse horário se sobrepõe a outro atendimento. Escolha um horário diferente." });
     }
 
     let patientId = await getPatientFromSession(connection, request);
@@ -245,7 +307,7 @@ app.post("/api/bookings", asyncRoute(async (request, response) => {
     }
     const [bookingResult] = await connection.execute(
       "INSERT INTO BOOKING_REQUEST (patient_id, service_id, starts_at) VALUES (?, ?, ?)",
-      [patientId, services[0].service_id, `${date} ${time}:00`]
+      [patientId, services[0].service_id, startsAt]
     );
     await connection.commit();
     response.status(201).json({ requestId: bookingResult.insertId, status: "solicitado" });

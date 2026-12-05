@@ -7,11 +7,7 @@
 
 ## Preparar o banco
 
-1. No MySQL Workbench, crie o banco:
-
-   ```sql
-   CREATE DATABASE pri_estetica_saude CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-   ```
+1. Configure um usuário MySQL com permissão `CREATE DATABASE`, `CREATE`, `ALTER`, `INSERT`, `UPDATE` e `DELETE`. O importador cria o banco indicado em `MYSQL_DATABASE` quando ele ainda não existe.
 
 2. No PowerShell, na pasta do projeto, aplique `mysql-schema.sql` usando as credenciais do `.env`:
 
@@ -19,7 +15,11 @@
    npm.cmd run db:setup
    ```
 
-   O comando cria o banco indicado em `MYSQL_DATABASE` caso ainda não exista, cria as tabelas para pacientes, contas, sessões, serviços, horários e solicitações, e insere os serviços e horários iniciais. O usuário MySQL precisa ter permissão para criar o banco.
+   O comando cria/migra as tabelas para pacientes, contas, sessões, serviços, horários e solicitações, atualiza durações conhecidas e substitui a grade de horários pelas janelas abaixo. Pacientes e agendamentos existentes são preservados.
+
+   - Segunda a sexta: 18h às 22h.
+   - Sábado: 16h às 20h.
+   - Inícios disponíveis a cada 30 minutos; cada opção é filtrada pela duração do serviço para terminar até o fechamento.
 
 O arquivo `Pri_Estetica_Banco_Completo (1).sql` fornecido no projeto é SQLite. Não execute esse arquivo no MySQL; ele permanece inalterado.
 
@@ -50,6 +50,10 @@ Acesse `http://127.0.0.1:3000`. O endpoint `http://127.0.0.1:3000/api/health` re
 - Cadastro e login com senha armazenada em hash e sessão HttpOnly persistida no MySQL.
 - Histórico de solicitações vinculado à conta quando a pessoa está autenticada.
 - Consulta dos horários livres por data.
-- Registro de solicitações de agendamento e bloqueio de horários já solicitados ou confirmados.
+- Registro de solicitações de agendamento, respeitando a duração do serviço, o horário de fechamento e conflitos com outros atendimentos.
 
 Solicitações ficam com status `solicitado`; a clínica precisa confirmar o atendimento. O site é servido pelo próprio Node, então os formulários devem ser acessados pela URL acima, não abrindo os HTML diretamente como arquivos locais.
+
+## Fotos de procedimentos
+
+As fotos nas páginas de serviço são ilustrativas e não representam atendimentos realizados pela clínica. Fontes, fotógrafos e licenças estão registrados em `assets/creditos-imagens.txt`.

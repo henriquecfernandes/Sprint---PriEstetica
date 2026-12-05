@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS SERVICE (
   service_key VARCHAR(80) NOT NULL,
   name VARCHAR(200) NOT NULL,
   slug VARCHAR(200) NOT NULL,
+  duration_min SMALLINT UNSIGNED NULL,
   is_bookable TINYINT(1) NOT NULL DEFAULT 1,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   PRIMARY KEY (service_id),
@@ -72,19 +73,22 @@ CREATE TABLE IF NOT EXISTS BOOKING_REQUEST (
   CONSTRAINT fk_booking_service FOREIGN KEY (service_id) REFERENCES SERVICE(service_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT IGNORE INTO SERVICE (service_id, service_key, name, slug) VALUES
-  (1, 'peeling', 'Peeling químico superficial e médio', 'peeling-quimico-superficial-medio'),
-  (2, 'inducao', 'Indução percutânea de ativo', 'inducao-percutanea-de-ativo'),
-  (3, 'toxina', 'Toxina botulínica', 'toxina-botulinica'),
-  (4, 'terapia-capilar', 'Terapia capilar e barba', 'terapia-capilar-e-barba'),
-  (5, 'intradermoterapia', 'Intradermoterapia (rejuvenescimento facial, gerenciamento de pele)', 'intradermoterapia-facial-gerenciamento-pele'),
-  (6, 'terapia-combinada', 'Terapia combinada', 'terapia-combinada'),
-  (7, 'avaliacao', 'Consulta de Avaliação Estética', 'consulta-avaliacao-estetica');
+INSERT INTO SERVICE (service_id, service_key, name, slug, duration_min) VALUES
+  (1, 'peeling', 'Peeling químico superficial e médio', 'peeling-quimico-superficial-medio', 60),
+  (2, 'inducao', 'Indução percutânea de ativo', 'inducao-percutanea-de-ativo', 60),
+  (3, 'toxina', 'Toxina botulínica', 'toxina-botulinica', 30),
+  (4, 'terapia-capilar', 'Terapia capilar e barba', 'terapia-capilar-e-barba', 20),
+  (5, 'intradermoterapia', 'Intradermoterapia (rejuvenescimento facial, gerenciamento de pele)', 'intradermoterapia-facial-gerenciamento-pele', 40),
+  (6, 'terapia-combinada', 'Terapia combinada', 'terapia-combinada', NULL),
+  (7, 'avaliacao', 'Consulta de Avaliação Estética', 'consulta-avaliacao-estetica', NULL)
+ON DUPLICATE KEY UPDATE duration_min = VALUES(duration_min);
+
+DELETE FROM SCHEDULE_RULE;
 
 INSERT IGNORE INTO SCHEDULE_RULE (weekday, slot_time) VALUES
-  (1, '09:00:00'), (1, '10:30:00'), (1, '13:30:00'), (1, '15:00:00'), (1, '16:30:00'), (1, '18:00:00'),
-  (2, '09:00:00'), (2, '10:30:00'), (2, '13:30:00'), (2, '15:00:00'), (2, '16:30:00'), (2, '18:00:00'),
-  (3, '09:00:00'), (3, '10:30:00'), (3, '13:30:00'), (3, '15:00:00'), (3, '16:30:00'), (3, '18:00:00'),
-  (4, '09:00:00'), (4, '10:30:00'), (4, '13:30:00'), (4, '15:00:00'), (4, '16:30:00'), (4, '18:00:00'),
-  (5, '09:00:00'), (5, '10:30:00'), (5, '13:30:00'), (5, '15:00:00'), (5, '16:30:00'), (5, '18:00:00'),
-  (6, '09:00:00'), (6, '10:30:00'), (6, '13:30:00'), (6, '15:00:00'), (6, '16:30:00'), (6, '18:00:00');
+  (1, '18:00:00'), (1, '18:30:00'), (1, '19:00:00'), (1, '19:30:00'), (1, '20:00:00'), (1, '20:30:00'), (1, '21:00:00'), (1, '21:30:00'),
+  (2, '18:00:00'), (2, '18:30:00'), (2, '19:00:00'), (2, '19:30:00'), (2, '20:00:00'), (2, '20:30:00'), (2, '21:00:00'), (2, '21:30:00'),
+  (3, '18:00:00'), (3, '18:30:00'), (3, '19:00:00'), (3, '19:30:00'), (3, '20:00:00'), (3, '20:30:00'), (3, '21:00:00'), (3, '21:30:00'),
+  (4, '18:00:00'), (4, '18:30:00'), (4, '19:00:00'), (4, '19:30:00'), (4, '20:00:00'), (4, '20:30:00'), (4, '21:00:00'), (4, '21:30:00'),
+  (5, '18:00:00'), (5, '18:30:00'), (5, '19:00:00'), (5, '19:30:00'), (5, '20:00:00'), (5, '20:30:00'), (5, '21:00:00'), (5, '21:30:00'),
+  (6, '16:00:00'), (6, '16:30:00'), (6, '17:00:00'), (6, '17:30:00'), (6, '18:00:00'), (6, '18:30:00'), (6, '19:00:00'), (6, '19:30:00');
