@@ -34,7 +34,7 @@ function createMySqlOptions() {
   };
 
   if (useTls) {
-    options.ssl = sslCaPath ? { ca: fs.readFileSync(path.resolve(__dirname, sslCaPath)) } : {};
+    options.ssl = sslCaPath ? { ca: fs.readFileSync(path.resolve(__dirname, sslCaPath)) } : { rejectUnauthorized: false };
   } else {
     options.allowPublicKeyRetrieval = true;
   }
