@@ -314,9 +314,7 @@ if (calendarDays && monthLabel && bookingForm) {
   renderTimes();
 }
 
-// ==========================================
-// LÓGICA DA PÁGINA DE LOGIN E CADASTRO
-// ==========================================
+
 const tabLoginBtn = document.querySelector("#tabLoginBtn");
 const tabRegisterBtn = document.querySelector("#tabRegisterBtn");
 const loginForm = document.querySelector("#loginForm");

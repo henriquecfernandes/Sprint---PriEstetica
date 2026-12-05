@@ -167,6 +167,7 @@ app.post("/api/auth/register", asyncRoute(async (request, response) => {
     await connection.rollback();
     if (error.code === "ER_DUP_ENTRY") {
       return response.status(409).json({ error: "Já existe uma conta com este e-mail." });
+      console.log(error);
     }
     throw error;
   } finally {
