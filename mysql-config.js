@@ -14,7 +14,7 @@ function createMySqlOptions() {
   }
 
   const host = process.env.MYSQL_HOST.toLowerCase();
-  const isLoopback = ["localhost", "127.0.0.1", "::1"].includes(host);
+  const isLoopback = ["localhost", "0.0.0.0", "::1"].includes(host);
   const sslSetting = (process.env.MYSQL_SSL || "").toLowerCase();
   const sslCaPath = process.env.MYSQL_SSL_CA;
   if (sslSetting && !["true", "false"].includes(sslSetting)) {

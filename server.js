@@ -144,35 +144,64 @@ app.post("/api/auth/register", asyncRoute(async (request, response) => {
   const phone = typeof request.body.phone === "string" ? request.body.phone.replace(/\D/g, "") : "";
   const email = typeof request.body.email === "string" ? request.body.email.trim().toLowerCase() : "";
   const { password } = request.body;
+
   if (!name || name.length > 120 || phone.length < 8 || phone.length > 20 ||
       !validCredentials(email, password) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return response.status(400).json({ error: "Confira nome, telefone, e-mail e senha (mínimo 8 caracteres)." });
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  const connection = await database.getConnection();
+  let connection;
+  let accountId;
+
   try {
+    // getConnection agora fica DENTRO do try, para o erro de conexão também ser registrado
+    connection = await database.getConnection();
     await connection.beginTransaction();
+
     const [patientResult] = await connection.execute(
-      "INSERT INTO PATIENT (full_name, phone, email) VALUES (?, ?, ?)", [name, phone, email]
+      "INSERT INTO PATIENT (full_name, phone, email) VALUES (?, ?, ?)",
+      [name, phone, email]
     );
     const [accountResult] = await connection.execute(
       "INSERT INTO USER_ACCOUNT (patient_id, login_email, password_hash) VALUES (?, ?, ?)",
       [patientResult.insertId, email, passwordHash]
     );
+
     await connection.commit();
-    await createSession(accountResult.insertId, response);
-    response.status(201).json({ user: { name, email } });
+    accountId = accountResult.insertId;
   } catch (error) {
-    await connection.rollback();
+    if (connection) {
+      try { await connection.rollback(); } catch (_) { /* conexão já caiu */ }
+    }
+
+    // Log completo para aparecer nos Deploy Logs da Railway (nunca registra a senha)
+    console.error("Erro no cadastro:", {
+      code: error.code,
+      errno: error.errno,
+      sqlMessage: error.sqlMessage,
+      message: error.message,
+      errors: error.errors, // preenche quando é erro agregado (ex.: ECONNREFUSED em IPv4 + IPv6)
+      stack: error.stack
+    });
+
     if (error.code === "ER_DUP_ENTRY") {
       return response.status(409).json({ error: "Já existe uma conta com este e-mail." });
-      console.log(error);
     }
     throw error;
   } finally {
-    connection.release();
+    if (connection) connection.release();
   }
+
+  // A conta já foi criada. Se a sessão falhar, o erro aparece separado no log.
+  try {
+    await createSession(accountId, response);
+  } catch (error) {
+    console.error("Conta criada, mas falhou ao criar a sessão:", error.code, error.message, error.stack);
+    return response.status(500).json({ error: "Conta criada, mas não foi possível iniciar a sessão. Tente entrar com seu e-mail e senha." });
+  }
+
+  response.status(201).json({ user: { name, email } });
 }));
 
 app.post("/api/auth/login", asyncRoute(async (request, response) => {
