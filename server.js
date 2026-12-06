@@ -155,7 +155,6 @@ app.post("/api/auth/register", asyncRoute(async (request, response) => {
   let accountId;
 
   try {
-    // getConnection agora fica DENTRO do try, para o erro de conexão também ser registrado
     connection = await database.getConnection();
     await connection.beginTransaction();
 
@@ -175,7 +174,6 @@ app.post("/api/auth/register", asyncRoute(async (request, response) => {
       try { await connection.rollback(); } catch (_) { /* conexão já caiu */ }
     }
 
-    // Log completo para aparecer nos Deploy Logs da Railway (nunca registra a senha)
     console.error("Erro no cadastro:", {
       code: error.code,
       errno: error.errno,
@@ -193,7 +191,6 @@ app.post("/api/auth/register", asyncRoute(async (request, response) => {
     if (connection) connection.release();
   }
 
-  // A conta já foi criada. Se a sessão falhar, o erro aparece separado no log.
   try {
     await createSession(accountId, response);
   } catch (error) {
